@@ -151,7 +151,9 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   // Volume
   useEffect(() => {
     if (!playerReady || !playerRef.current) return;
-    playerRef.current.setVolume(muted ? 0 : volume);
+    if (typeof playerRef.current.setVolume === "function") {
+      playerRef.current.setVolume(muted ? 0 : volume);
+    }
   }, [volume, muted, playerReady]);
 
   // Local position ticker
