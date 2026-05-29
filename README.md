@@ -1,36 +1,104 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TuneUs 🎵 — Listen Together. Stay Together.
 
-## Getting Started
+TuneUs is a private music-sharing platform that enables partners, friends, and families to experience music together in real time. Unlike traditional utility-focused streaming setups, TuneUs focuses on shared listening spaces, emotional connection, collaborative queue building, real-time interaction, and lasting music memories.
 
-First, run the development server:
+---
 
+## ✨ Features
+
+- **🔄 Synced Real-Time Playback:** Seamlessly synchronized listening sessions powered by the YouTube IFrame Player API. When one user plays, pauses, or seeks, the room state updates instantly for everyone.
+- **📝 Collaborative Queue:** Search YouTube directly in-app, add tracks to the queue, and vote (upvote/downvote) to build the perfect vibe together.
+- **💬 Real-Time Chat & Interactions:** Active chat panel with reply support, emoji reaction highlights, typing indicators, and active participant presence bubbles (🟢 listening, 🟡 away, ✍️ typing, ⚫ offline).
+- **💜 Music Memories:** Save playing songs to a shared vertical memories timeline. Write custom notes for each saved track to lock in digital music memories.
+- **🔒 Private & Secure Spaces:** Rooms are private and secure, protected by custom PostgreSQL Row Level Security (RLS) policies.
+
+---
+
+## 🛠️ Technology Stack
+
+- **Framework:** [Next.js 16](https://nextjs.org/) (App Router, Turbopack)
+- **Language:** TypeScript
+- **Styling:** CSS Variables + Custom Tailwind CSS Utilities
+- **Database, Auth & Realtime:** [Supabase](https://supabase.com/)
+  - **PostgreSQL Database** for structured storage
+  - **Supabase Auth** (Google, GitHub, and Magic Links)
+  - **Realtime Channels** for playback sync, queue updates, and messaging
+  - **Supabase Presence** for tracking active room member states
+- **State Management:** [Zustand](https://github.com/pmndrs/zustand) (Client-side player state)
+- **Icons:** [Lucide React](https://lucide.dev/)
+
+---
+
+## 🚀 Setup & Installation
+
+### 1. Clone the Repository
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/Potri2357/TuneUs.git
+cd TuneUs
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Install Dependencies
+```bash
+npm install
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Configure Environment Variables
+Create a `.env.local` file in the root directory:
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+NEXT_PUBLIC_YOUTUBE_API_KEY=your-youtube-data-api-v3-key
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+> **Note:** The YouTube Data API v3 key is used for client-side search requests. We recommend restricting the API key to your specific domain (including `localhost:3000/*`) inside the Google Cloud Console.
 
-## Learn More
+### 4. Apply the Database Schema
+1. Go to your [Supabase Dashboard](https://supabase.com).
+2. Open the **SQL Editor** for your project.
+3. Copy the contents of [`supabase/schema.sql`](file:///Users/potrinathanpm/Projects/TuneUs/supabase/schema.sql) and run it. This creates:
+   - Tables: `profiles`, `rooms`, `room_members`, `room_state`, `queue_tracks`, `messages`, `memories`
+   - Row-Level Security (RLS) policies
+   - A trigger to auto-create user profiles upon signup
+   - Realtime replication settings for room state, chat, and queue updates.
 
-To learn more about Next.js, take a look at the following resources:
+### 5. Run the Development Server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) to view the application.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 📐 Database Schema Overview
 
-## Deploy on Vercel
+```mermaid
+erDiagram
+    profiles ||--o{ rooms : owns
+    profiles ||--o{ room_members : member_of
+    rooms ||--o{ room_members : contains
+    rooms ||--|| room_state : has
+    rooms ||--o{ queue_tracks : holds
+    rooms ||--o{ messages : contains
+    rooms ||--o{ memories : stores
+    profiles ||--o{ queue_tracks : adds
+    profiles ||--o{ messages : sends
+    profiles ||--o{ memories : saves
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **`profiles`:** Extends Supabase auth system, tracking avatars, usernames, and bios. Includes unique username protection.
+- **`rooms`:** Represents individual listening spaces identified by a unique 6-character alphanumeric join code.
+- **`room_members`:** Junction table linking users to rooms.
+- **`room_state`:** Syncs current track data, play status, elapsed playback duration (`position_ms`), and the ID of the last user who updated the state.
+- **`queue_tracks`:** Upvoted/downvoted tracks pending playback in a room.
+- **`messages`:** In-room chat history.
+- **`memories`:** Permanent bookmarks of songs saved in a room.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## 🔒 Row-Level Security (RLS) Highlights
+
+To ensure strict privacy:
+- **Profiles:** Anyone can read public profiles; users can only update their own profile.
+- **Rooms:** Public rooms can be selected by any authenticated user by code (allowing links/code joining), but detailed actions inside require membership.
+- **Room State & Queue:** Only active room members can query, insert, or update playback status.
+- **Messages & Memories:** Read and write permissions are strictly limited to active room members.
