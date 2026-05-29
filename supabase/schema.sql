@@ -317,11 +317,36 @@ create trigger on_auth_user_created
 -- STEP 6: ENABLE REALTIME (REPLICATE SAFE)
 -- ============================================================
 
--- Safely drop before adding to prevent "already exists" errors
-alter publication supabase_realtime drop table if exists public.room_state;
-alter publication supabase_realtime drop table if exists public.queue_tracks;
-alter publication supabase_realtime drop table if exists public.messages;
+do $$
+begin
+  -- Add room_state if not already present
+  if not exists (
+    select 1 from pg_publication_rel pr
+    join pg_class c on pr.prrelid = c.oid
+    join pg_publication p on pr.prpubid = p.oid
+    where p.pubname = 'supabase_realtime' and c.relname = 'room_state'
+  ) then
+    alter publication supabase_realtime add table public.room_state;
+  end if;
 
-alter publication supabase_realtime add table public.room_state;
-alter publication supabase_realtime add table public.queue_tracks;
-alter publication supabase_realtime add table public.messages;
+  -- Add queue_tracks if not already present
+  if not exists (
+    select 1 from pg_publication_rel pr
+    join pg_class c on pr.prrelid = c.oid
+    join pg_publication p on pr.prpubid = p.oid
+    where p.pubname = 'supabase_realtime' and c.relname = 'queue_tracks'
+  ) then
+    alter publication supabase_realtime add table public.queue_tracks;
+  end if;
+
+  -- Add messages if not already present
+  if not exists (
+    select 1 from pg_publication_rel pr
+    join pg_class c on pr.prrelid = c.oid
+    join pg_publication p on pr.prpubid = p.oid
+    where p.pubname = 'supabase_realtime' and c.relname = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end;
+$$;
