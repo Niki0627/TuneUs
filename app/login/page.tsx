@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Music2, Mail, GitBranch, Globe, Loader2, ArrowLeft } from "lucide-react";
+import { Music2, Lock, Mail, GitBranch, Globe, Loader2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
-  const [magicSent, setMagicSent] = useState(false);
   const supabase = createClient();
 
   async function signInWithGoogle() {
@@ -30,19 +31,40 @@ export default function LoginPage() {
     if (error) { toast.error(error.message); setLoading(null); }
   }
 
-  async function sendMagicLink(e: React.FormEvent) {
+  async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim()) return;
-    setLoading("magic");
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-    });
-    setLoading(null);
-    if (error) {
-      toast.error(error.message);
+    if (!email.trim() || !password.trim()) return;
+    setLoading("email");
+
+    if (isSignUp) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+      });
+      setLoading(null);
+      if (error) {
+        toast.error(error.message);
+      } else {
+        if (data?.session) {
+          toast.success("Signed up successfully!");
+          window.location.href = "/dashboard";
+        } else {
+          toast.success("Account created! You can now log in (or verify email if confirmation is enabled).");
+          setIsSignUp(false);
+        }
+      }
     } else {
-      setMagicSent(true);
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      setLoading(null);
+      if (error) {
+        toast.error(error.message);
+      } else {
+        toast.success("Signed in successfully!");
+        window.location.href = "/dashboard";
+      }
     }
   }
 
@@ -84,83 +106,19 @@ export default function LoginPage() {
             <Music2 size={26} color="#fff" />
           </div>
           <h2 style={{ fontSize: "1.6rem", marginBottom: 8 }}>
-            {magicSent ? "Check your email" : "Welcome to TuneUs"}
+            {isSignUp ? "Create an Account" : "Welcome to TuneUs"}
           </h2>
-          <p style={{ fontSize: "0.875rem" }}>
-            {magicSent
-              ? `We sent a magic link to ${email}`
-              : "Sign in to start listening together"}
+          <p style={{ fontSize: "0.875rem", color: "var(--color-text-muted)" }}>
+            {isSignUp ? "Sign up to start sharing music" : "Sign in to start listening together"}
           </p>
         </div>
 
-        {magicSent ? (
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: "3rem", marginBottom: 16 }}>📬</div>
-            <p style={{ fontSize: "0.875rem", marginBottom: 24 }}>
-              Click the link in your email to sign in. You can close this tab.
-            </p>
-            <button
-              className="btn btn-ghost"
-              style={{ width: "100%" }}
-              onClick={() => setMagicSent(false)}
-            >
-              <ArrowLeft size={16} />
-              Try again
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* OAuth buttons */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 24 }}>
-              <button
-                id="login-google"
-                className="btn btn-ghost"
-                style={{ width: "100%", justifyContent: "center" }}
-                onClick={signInWithGoogle}
-                disabled={!!loading}
-              >
-                {loading === "google" ? (
-                  <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
-                ) : (
-                  <Globe size={16} />
-                )}
-                Continue with Google
-              </button>
-
-              <button
-                id="login-github"
-                className="btn btn-ghost"
-                style={{ width: "100%", justifyContent: "center" }}
-                onClick={signInWithGitHub}
-                disabled={!!loading}
-              >
-                {loading === "github" ? (
-                  <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
-                ) : (
-                  <GitBranch size={16} />
-                )}
-                Continue with GitHub
-              </button>
-            </div>
-
-            {/* Divider */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                marginBottom: 24,
-                color: "var(--color-text-muted)",
-                fontSize: "0.8rem",
-              }}
-            >
-              <div className="divider" style={{ flex: 1 }} />
-              <span>or continue with email</span>
-              <div className="divider" style={{ flex: 1 }} />
-            </div>
-
-            {/* Magic link */}
-            <form onSubmit={sendMagicLink} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {/* Email & Password Form */}
+        <form onSubmit={handleEmailAuth} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--color-text-secondary)" }}>Email Address</label>
+            <div style={{ position: "relative" }}>
+              <Mail size={16} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
               <input
                 id="login-email"
                 type="email"
@@ -170,38 +128,116 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={!!loading}
+                style={{ paddingLeft: 38 }}
               />
-              <button
-                id="login-magic"
-                type="submit"
-                className="btn btn-primary"
-                style={{ width: "100%" }}
-                disabled={!!loading || !email.trim()}
-              >
-                {loading === "magic" ? (
-                  <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
-                ) : (
-                  <Mail size={16} />
-                )}
-                Send Magic Link
-              </button>
-            </form>
+            </div>
+          </div>
 
-            <p
-              style={{
-                textAlign: "center",
-                marginTop: 24,
-                fontSize: "0.8rem",
-                color: "var(--color-text-muted)",
-              }}
-            >
-              By signing in you agree to our{" "}
-              <a href="#" style={{ color: "var(--color-violet-400)" }}>Terms</a>{" "}
-              and{" "}
-              <a href="#" style={{ color: "var(--color-violet-400)" }}>Privacy Policy</a>.
-            </p>
-          </>
-        )}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--color-text-secondary)" }}>Password</label>
+            <div style={{ position: "relative" }}>
+              <Lock size={16} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
+              <input
+                id="login-password"
+                type="password"
+                className="input"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={!!loading}
+                style={{ paddingLeft: 38 }}
+                minLength={6}
+              />
+            </div>
+          </div>
+
+          <button
+            id="login-submit"
+            type="submit"
+            className="btn btn-primary"
+            style={{ width: "100%", marginTop: 8 }}
+            disabled={!!loading || !email.trim() || !password.trim()}
+          >
+            {loading === "email" ? (
+              <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
+            ) : isSignUp ? (
+              "Sign Up"
+            ) : (
+              "Sign In"
+            )}
+          </button>
+        </form>
+
+        {/* Toggle between Sign In and Sign Up */}
+        <div style={{ textAlign: "center", marginTop: 16, fontSize: "0.82rem" }}>
+          <span style={{ color: "var(--color-text-muted)" }}>
+            {isSignUp ? "Already have an account? " : "Don't have an account? "}
+          </span>
+          <button
+            type="button"
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--color-violet-400)",
+              cursor: "pointer",
+              fontWeight: 500,
+              padding: 0,
+            }}
+            onClick={() => setIsSignUp(!isSignUp)}
+          >
+            {isSignUp ? "Sign In" : "Sign Up"}
+          </button>
+        </div>
+
+        {/* Divider */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            margin: "24px 0",
+            color: "var(--color-text-muted)",
+            fontSize: "0.8rem",
+          }}
+        >
+          <div className="divider" style={{ flex: 1 }} />
+          <span>or continue with</span>
+          <div className="divider" style={{ flex: 1 }} />
+        </div>
+
+        {/* OAuth buttons */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <button
+            id="login-google"
+            className="btn btn-ghost"
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={signInWithGoogle}
+            disabled={!!loading}
+          >
+            {loading === "google" ? (
+              <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
+            ) : (
+              <Globe size={16} />
+            )}
+            Continue with Google
+          </button>
+
+          <button
+            id="login-github"
+            className="btn btn-ghost"
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={signInWithGitHub}
+            disabled={!!loading}
+          >
+            {loading === "github" ? (
+              <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} />
+            ) : (
+              <GitBranch size={16} />
+            )}
+            Continue with GitHub
+          </button>
+        </div>
 
         <Link
           href="/"
