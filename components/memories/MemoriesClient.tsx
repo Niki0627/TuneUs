@@ -6,6 +6,13 @@ import { BookHeart, Music2, Calendar, ArrowRight } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 
+function formatMs(ms: number) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2, "0")}`;
+}
+
 export default function MemoriesClient({ memories }: { memories: (Memory & { profile?: any; room?: any })[] }) {
   const [selected, setSelected] = useState<Memory & { profile?: any; room?: any } | null>(null);
 
@@ -109,8 +116,15 @@ export default function MemoriesClient({ memories }: { memories: (Memory & { pro
                         style={{ width: 52, height: 40, borderRadius: 6, flexShrink: 0 }}
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: "0.9rem", marginBottom: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {memory.song.title}
+                        <div style={{ fontWeight: 600, fontSize: "0.9rem", marginBottom: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", display: "flex", alignItems: "center", gap: 6 }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {memory.song.title}
+                          </span>
+                          {(memory.song as any).timestamp_ms !== undefined && (
+                            <span className="badge badge-pink" style={{ fontSize: '0.65rem', textTransform: 'none', padding: '1px 6px', flexShrink: 0 }}>
+                              Favorite @ {formatMs((memory.song as any).timestamp_ms)}
+                            </span>
+                          )}
                         </div>
                         <div style={{ color: "var(--color-text-muted)", fontSize: "0.78rem" }}>
                           {memory.song.artist}

@@ -9,7 +9,7 @@ import QueuePanel from "./QueuePanel";
 import ChatPanel from "./ChatPanel";
 import MemberList from "./MemberList";
 import RoomHeader from "./RoomHeader";
-import LyricsPanel from "./LyricsPanel";
+import TuneNotesPanel from "./TuneNotesPanel";
 
 interface Props {
   room: Room;
@@ -33,7 +33,7 @@ export default function RoomClient({
   const channelRef = useRef<any>(null);
 
   const [isMobile, setIsMobile] = useState(false);
-  const [activeTab, setActiveTab] = useState<"queue" | "lyrics" | "chat">("queue");
+  const [activeTab, setActiveTab] = useState<"queue" | "notes" | "chat">("queue");
   const [mounted, setMounted] = useState(false);
 
   // Initialize store with server data
@@ -158,7 +158,7 @@ export default function RoomClient({
         <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
           <QueuePanel room={room} currentUser={currentUser} />
           <div style={{ width: 1, background: "var(--color-border)", flexShrink: 0 }} />
-          <LyricsPanel />
+          <TuneNotesPanel room={room} currentUser={currentUser} />
         </div>
       </div>
 
@@ -218,14 +218,14 @@ export default function RoomClient({
           Queue
         </button>
         <button
-          onClick={() => setActiveTab("lyrics")}
+          onClick={() => setActiveTab("notes")}
           style={{
             flex: 1,
             padding: "14px 0",
             fontSize: "0.85rem",
             fontWeight: 600,
-            color: activeTab === "lyrics" ? "#ffffff" : "var(--color-text-secondary)",
-            borderBottom: activeTab === "lyrics" ? "2px solid var(--color-violet-500)" : "2px solid transparent",
+            color: activeTab === "notes" ? "#ffffff" : "var(--color-text-secondary)",
+            borderBottom: activeTab === "notes" ? "2px solid var(--color-violet-500)" : "2px solid transparent",
             background: "transparent",
             borderLeft: "none",
             borderRight: "none",
@@ -235,7 +235,7 @@ export default function RoomClient({
             outline: "none",
           }}
         >
-          Lyrics
+          Tune Notes
         </button>
         <button
           onClick={() => setActiveTab("chat")}
@@ -266,9 +266,9 @@ export default function RoomClient({
             <QueuePanel room={room} currentUser={currentUser} />
           </div>
         )}
-        {activeTab === "lyrics" && (
+        {activeTab === "notes" && (
           <div style={{ display: "flex", flex: 1, flexDirection: "column", height: "100%" }}>
-            <LyricsPanel />
+            <TuneNotesPanel room={room} currentUser={currentUser} />
           </div>
         )}
         {activeTab === "chat" && (
