@@ -198,7 +198,7 @@ export default function TuneNotesPanel({ room, currentUser }: Props) {
               padding: "40px 0",
             }}
           >
-            No notes left on this song yet. Be the first to add an Insta-note at your favorite moment!
+            No notes left on this song yet. Be the first to add a Moment Note at your favorite moment!
           </div>
         ) : (
           notes.map((note) => {
@@ -240,7 +240,7 @@ export default function TuneNotesPanel({ room, currentUser }: Props) {
                   )}
                 </div>
 
-                {/* Insta-Note Style bubble */}
+                {/* Moment-Note Style bubble */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
@@ -353,7 +353,7 @@ export default function TuneNotesPanel({ room, currentUser }: Props) {
           <input
             id="note-input"
             className="input"
-            placeholder="Drop an Insta-note at this moment..."
+            placeholder="Drop a Moment Note at this moment..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
             maxLength={60}

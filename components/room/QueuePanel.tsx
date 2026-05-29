@@ -8,212 +8,6 @@ import { searchYouTube, getVideoDurations, buildSong } from "@/lib/youtube/clien
 import { Plus, ThumbsUp, ThumbsDown, X, Search, Loader2, Music2, Play, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
-function SearchModal({
-  room,
-  currentUser,
-  onClose,
-}: {
-  room: Room;
-  currentUser: Profile;
-  onClose: () => void;
-}) {
-  const supabase = createClient();
-  const { queue, setQueue, roomState, setRoomState } = usePlayerStore();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [adding, setAdding] = useState<string | null>(null);
-
-  async function search(e: React.FormEvent) {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setLoading(true);
-    try {
-      const res = await searchYouTube(query, 8);
-      // Fetch durations
-      const durations = await getVideoDurations(res.map((r) => r.videoId));
-      const withDuration = res.map((r) => ({ ...r, durationMs: durations[r.videoId] ?? 0 }));
-      setResults(withDuration);
-    } catch (e: any) {
-      toast.error("Search failed: " + e.message);
-    }
-    setLoading(false);
-  }
-
-  async function addSong(result: any) {
-    setAdding(result.videoId);
-    const song: Song = buildSong(result, result.durationMs);
-
-    // If nothing playing, set as current song
-    if (!roomState?.current_song) {
-      await supabase.from("room_state").upsert({
-        room_id: room.id,
-        current_song: song,
-        position_ms: 0,
-        is_playing: false,
-        updated_by: currentUser.id,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "room_id" });
-      setRoomState({
-        room_id: room.id,
-        current_song: song,
-        position_ms: 0,
-        is_playing: false,
-        updated_by: currentUser.id,
-        updated_at: new Date().toISOString(),
-      });
-    } else {
-      // Add to queue
-      const position = queue.length;
-      const { data } = await supabase
-        .from("queue_tracks")
-        .insert({ room_id: room.id, song, added_by: currentUser.id, position, votes: 0 })
-        .select("*, profile:profiles(*)")
-        .single();
-      if (data) setQueue([...queue, data]);
-    }
-
-    toast.success(`Added "${song.title}" 🎵`);
-    setAdding(null);
-    onClose();
-  }
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.8)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 200,
-        padding: 24,
-        backdropFilter: "blur(6px)",
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div
-        className="glass"
-        style={{ width: "100%", maxWidth: 520, maxHeight: "80vh", display: "flex", flexDirection: "column", animation: "fade-up 0.25s ease" }}
-      >
-        <div style={{ padding: "20px 20px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--color-border)" }}>
-          <h3>Add Song</h3>
-          <button className="btn btn-icon" onClick={onClose}><X size={16} /></button>
-        </div>
-
-        <div style={{ padding: 16, borderBottom: "1px solid var(--color-border)" }}>
-          <form onSubmit={search} style={{ display: "flex", gap: 8 }}>
-            <input
-              id="song-search-input"
-              className="input"
-              placeholder="Search for a song, artist, or album…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-            />
-            <button
-              id="song-search-btn"
-              type="submit"
-              className="btn btn-primary"
-              style={{ padding: "0 16px", flexShrink: 0 }}
-              disabled={loading}
-            >
-              {loading ? <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} /> : <Search size={16} />}
-            </button>
-          </form>
-
-          {/* Quick recommendations */}
-          <div style={{ marginTop: 12, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span style={{ fontSize: "0.72rem", color: "var(--color-text-muted)", fontWeight: 500 }}>Suggestions:</span>
-            {["JVKE Golden Hour", "Taylor Swift Lover", "Coldplay Yellow", "Lofi Chill Beats"].map((term) => (
-              <button
-                key={term}
-                type="button"
-                className="badge badge-violet"
-                style={{
-                  cursor: "pointer",
-                  border: "1px solid var(--color-border)",
-                  textTransform: "none",
-                  fontSize: "0.7rem",
-                  padding: "3px 8px",
-                  fontWeight: 500,
-                  transition: "all 0.2s ease",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = "var(--color-violet-400)";
-                  e.currentTarget.style.background = "rgba(139,92,246,0.25)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = "rgba(139, 92, 246, 0.3)";
-                  e.currentTarget.style.background = "rgba(139,92,246,0.15)";
-                }}
-                onClick={() => {
-                  setQuery(term);
-                  // Trigger search submission immediately
-                  setTimeout(() => {
-                    const btn = document.getElementById("song-search-btn");
-                    btn?.click();
-                  }, 50);
-                }}
-              >
-                {term}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ overflowY: "auto", flex: 1 }}>
-          {results.length === 0 && !loading && (
-            <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)", fontSize: "0.875rem" }}>
-              Search YouTube to find any song 🎵
-            </div>
-          )}
-          {results.map((r) => (
-            <div
-              key={r.videoId}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "10px 16px",
-                borderBottom: "1px solid var(--color-border)",
-                transition: "background 0.15s",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "var(--color-surface-2)")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "")}
-            >
-              <img
-                src={r.thumbnail}
-                alt={r.title}
-                className="song-thumbnail"
-                style={{ width: 48, height: 36, borderRadius: 6, flexShrink: 0 }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 500, fontSize: "0.875rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {r.title}
-                </div>
-                <div style={{ color: "var(--color-text-muted)", fontSize: "0.78rem" }}>{r.channelTitle}</div>
-              </div>
-              <button
-                className="btn btn-primary"
-                style={{ padding: "6px 12px", fontSize: "0.78rem", flexShrink: 0 }}
-                onClick={() => addSong(r)}
-                disabled={!!adding}
-              >
-                {adding === r.videoId
-                  ? <Loader2 size={12} style={{ animation: "spin-slow 1s linear infinite" }} />
-                  : <Plus size={12} />}
-                Add
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function QueueItem({
   track,
   index,
@@ -326,19 +120,22 @@ function QueueItem({
 export default function QueuePanel({ room, currentUser }: { room: Room; currentUser: Profile }) {
   const supabase = createClient();
   const { queue, setQueue, roomState, setRoomState } = usePlayerStore();
-  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
   const [recommendations, setRecommendations] = useState<any[]>([]);
   const [recLoading, setRecLoading] = useState(false);
 
-  // Fetch recommendations based on current song
+  // Fetch recommendations based on current song (Limit is now 5!)
   useEffect(() => {
     let active = true;
     const fetchRecs = async () => {
       if (!roomState?.current_song) {
-        const defaultQueries = ["JVKE Golden Hour", "Coldplay Yellow", "Taylor Swift Lover", "Billie Eilish Ocean Eyes"];
+        const defaultQueries = ["JVKE Golden Hour", "Coldplay Yellow", "Taylor Swift Lover", "Billie Eilish Ocean Eyes", "The Weeknd Die For You"];
         setRecLoading(true);
         try {
-          const shuffled = [...defaultQueries].sort(() => 0.5 - Math.random()).slice(0, 3);
+          const shuffled = [...defaultQueries].sort(() => 0.5 - Math.random()).slice(0, 5);
           const results = await Promise.all(
             shuffled.map(q => searchYouTube(q, 1))
           );
@@ -360,12 +157,12 @@ export default function QueuePanel({ room, currentUser }: { room: Room; currentU
       setRecLoading(true);
       try {
         const query = `${roomState.current_song.artist} official audio`;
-        const res = await searchYouTube(query, 6);
+        const res = await searchYouTube(query, 10);
         if (!active) return;
         
         const filtered = res
           .filter(r => r.videoId !== roomState.current_song?.id && !queue.some(q => q.song.id === r.videoId))
-          .slice(0, 3);
+          .slice(0, 5);
 
         const durations = await getVideoDurations(filtered.map(r => r.videoId));
         const withDuration = filtered.map(r => ({
@@ -384,6 +181,30 @@ export default function QueuePanel({ room, currentUser }: { room: Room; currentU
       active = false;
     };
   }, [roomState?.current_song?.id, queue.length]);
+
+  // Real-time search as user types with a 400ms debounce
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+
+    const delayDebounceFn = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await searchYouTube(searchQuery, 8);
+        const durations = await getVideoDurations(res.map((r) => r.videoId));
+        const withDuration = res.map((r) => ({ ...r, durationMs: durations[r.videoId] ?? 0 }));
+        setSearchResults(withDuration);
+      } catch (e: any) {
+        console.error("Search failed:", e);
+      }
+      setSearchLoading(false);
+    }, 400);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchQuery]);
 
   async function vote(trackId: string, delta: 1 | -1) {
     const track = queue.find((t) => t.id === trackId);
@@ -422,6 +243,37 @@ export default function QueuePanel({ room, currentUser }: { room: Room; currentU
     setRoomState(newState as any);
     setQueue(queue.filter((t) => t.id !== track.id));
     toast.success(`Playing "${track.song.title}" 🎶`);
+  }
+
+  async function addSong(result: any) {
+    setAdding(result.videoId);
+    const song: Song = buildSong(result, result.durationMs);
+
+    // If nothing playing, set as current song
+    if (!roomState?.current_song) {
+      const newState = {
+        room_id: room.id,
+        current_song: song,
+        position_ms: 0,
+        is_playing: true,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString(),
+      };
+      await supabase.from("room_state").upsert(newState, { onConflict: "room_id" });
+      setRoomState(newState as any);
+    } else {
+      const position = queue.length;
+      const { data } = await supabase
+        .from("queue_tracks")
+        .insert({ room_id: room.id, song, added_by: currentUser.id, position, votes: 0 })
+        .select("*, profile:profiles(*)")
+        .single();
+      if (data) setQueue([...queue, data]);
+    }
+
+    toast.success(`Added "${song.title}" 🎵`);
+    setAdding(null);
+    setSearchQuery(""); // Clear query to return back to active queue view
   }
 
   async function addRecommendedSong(result: any) {
@@ -470,120 +322,234 @@ export default function QueuePanel({ room, currentUser }: { room: Room; currentU
           <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>Queue</span>
           <span className="badge badge-violet" style={{ padding: "2px 8px" }}>{queue.length}</span>
         </div>
-        <button
-          id="queue-add-btn"
-          className="btn btn-primary"
-          style={{ padding: "6px 14px", fontSize: "0.8rem" }}
-          onClick={() => setShowSearch(true)}
-        >
-          <Plus size={14} />
-          Add Song
-        </button>
       </div>
 
-      {/* List */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }} className="custom-scrollbar">
-        {queue.length === 0 ? (
-          <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--color-text-muted)", fontSize: "0.875rem" }}>
-            Queue is empty. Add the next song!
-          </div>
-        ) : (
-          queue.map((track, i) => (
-            <QueueItem
-              key={track.id}
-              track={track}
-              index={i}
-              onPlay={() => playSongNow(track)}
-              onVote={(delta) => vote(track.id, delta)}
-              onRemove={() => removeTrack(track.id)}
-            />
-          ))
-        )}
-      </div>
-
-      {/* Recommended Tracks Section */}
-      <div
-        style={{
-          borderTop: "1px solid var(--color-border)",
-          background: "rgba(139, 92, 246, 0.02)",
-          padding: "16px 20px 20px",
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 12 }}>
-          <Sparkles size={13} color="var(--color-violet-400)" />
-          <span style={{ fontWeight: 600, fontSize: "0.82rem", color: "var(--color-text-primary)" }}>Recommended for You</span>
+      {/* Integrated Search Bar at the Top */}
+      <div style={{ padding: "12px 20px 8px", borderBottom: "1px solid var(--color-border)", flexShrink: 0 }}>
+        <div style={{ position: "relative" }}>
+          <Search size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
+          <input
+            className="input"
+            style={{ paddingLeft: 38, height: 38 }}
+            placeholder="Type to search YouTube and add songs..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              style={{
+                position: "absolute",
+                right: 12,
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "none",
+                border: "none",
+                color: "var(--color-text-muted)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
+      </div>
 
-        {recLoading ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "16px 0" }}>
-            <Loader2 size={16} className="animate-spin" color="var(--color-text-muted)" />
+      {/* Suggestions Row */}
+      {!searchQuery && (
+        <div style={{ padding: "8px 20px", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid var(--color-border)", flexShrink: 0 }}>
+          <span style={{ fontSize: "0.68rem", color: "var(--color-text-muted)", fontWeight: 500 }}>Suggestions:</span>
+          {["JVKE Golden Hour", "Taylor Swift Lover", "Coldplay Yellow", "Lofi Chill Beats"].map((term) => (
+            <button
+              key={term}
+              className="badge badge-violet"
+              style={{
+                cursor: "pointer",
+                border: "1px solid var(--color-border)",
+                textTransform: "none",
+                fontSize: "0.68rem",
+                padding: "2px 6px",
+                fontWeight: 500,
+              }}
+              onClick={() => setSearchQuery(term)}
+            >
+              {term}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Body View */}
+      {searchQuery ? (
+        /* Real-Time Search Results View */
+        <div style={{ flex: 1, overflowY: "auto" }} className="custom-scrollbar">
+          <div style={{ padding: "12px 20px 4px", fontSize: "0.78rem", color: "var(--color-text-muted)", fontWeight: 600 }}>
+            SEARCH RESULTS
           </div>
-        ) : recommendations.length === 0 ? (
-          <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", textAlign: "center", padding: "8px 0" }}>
-            No recommendations at the moment
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {recommendations.map((rec) => (
+          {searchLoading ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 0" }}>
+              <Loader2 size={18} className="animate-spin" color="var(--color-text-muted)" style={{ margin: "0 auto" }} />
+            </div>
+          ) : searchResults.length === 0 ? (
+            <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)", fontSize: "0.85rem" }}>
+              No results found for "{searchQuery}"
+            </div>
+          ) : (
+            searchResults.map((r) => (
               <div
-                key={rec.videoId}
+                key={r.videoId}
                 style={{
                   display: "flex",
                   alignItems: "center",
                   gap: 12,
-                  padding: "6px 8px",
-                  borderRadius: "var(--radius-md)",
-                  background: "rgba(255, 255, 255, 0.01)",
-                  border: "1px solid rgba(255,255,255,0.02)",
-                  transition: "background 0.2s ease",
+                  padding: "10px 20px",
+                  borderBottom: "1px solid var(--color-border)",
+                  transition: "background 0.15s",
+                  cursor: "pointer",
                 }}
+                onClick={() => addSong(r)}
+                className="hover:bg-[rgba(255,255,255,0.04)]"
               >
                 <img
-                  src={rec.thumbnail}
-                  alt={rec.title}
-                  style={{ width: 36, height: 27, borderRadius: 4, objectFit: "cover", flexShrink: 0 }}
+                  src={r.thumbnail}
+                  alt={r.title}
+                  className="song-thumbnail"
+                  style={{ width: 44, height: 33, borderRadius: 6, flexShrink: 0 }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontWeight: 500,
-                      fontSize: "0.78rem",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      color: "#f1f0ff",
-                    }}
-                  >
-                    {rec.title}
+                  <div style={{ fontWeight: 500, fontSize: "0.82rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "#f1f0ff" }}>
+                    {r.title}
                   </div>
-                  <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", marginTop: 1 }}>
-                    {rec.channelTitle}
-                  </div>
+                  <div style={{ color: "var(--color-text-muted)", fontSize: "0.72rem", marginTop: 2 }}>{r.channelTitle}</div>
                 </div>
                 <button
-                  className="btn btn-icon"
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 0,
+                  className="btn btn-primary"
+                  style={{ padding: "6px 10px", fontSize: "0.75rem", flexShrink: 0 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addSong(r);
                   }}
-                  onClick={() => addRecommendedSong(rec)}
-                  title="Add to queue"
+                  disabled={adding === r.videoId}
                 >
-                  <Plus size={11} />
+                  {adding === r.videoId ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Plus size={11} />
+                  )}
+                  Add
                 </button>
               </div>
-            ))}
+            ))
+          )}
+        </div>
+      ) : (
+        /* Regular Queue & Recommendation View */
+        <>
+          {/* Active Queue List */}
+          <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }} className="custom-scrollbar">
+            {queue.length === 0 ? (
+              <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--color-text-muted)", fontSize: "0.875rem" }}>
+                Queue is empty. Add the next song above!
+              </div>
+            ) : (
+              queue.map((track, i) => (
+                <QueueItem
+                  key={track.id}
+                  track={track}
+                  index={i}
+                  onPlay={() => playSongNow(track)}
+                  onVote={(delta) => vote(track.id, delta)}
+                  onRemove={() => removeTrack(track.id)}
+                />
+              ))
+            )}
           </div>
-        )}
-      </div>
 
-      {showSearch && <SearchModal room={room} currentUser={currentUser} onClose={() => setShowSearch(false)} />}
+          {/* Curated Recommendations Section (Now 5 items!) */}
+          <div
+            style={{
+              borderTop: "1px solid var(--color-border)",
+              background: "rgba(139, 92, 246, 0.02)",
+              padding: "16px 20px 20px",
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 12 }}>
+              <Sparkles size={13} color="var(--color-violet-400)" />
+              <span style={{ fontWeight: 600, fontSize: "0.82rem", color: "var(--color-text-primary)" }}>Recommended for You</span>
+            </div>
+
+            {recLoading ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "16px 0" }}>
+                <Loader2 size={16} className="animate-spin" color="var(--color-text-muted)" />
+              </div>
+            ) : recommendations.length === 0 ? (
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", textAlign: "center", padding: "8px 0" }}>
+                No recommendations at the moment
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {recommendations.map((rec) => (
+                  <div
+                    key={rec.videoId}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "6px 8px",
+                      borderRadius: "var(--radius-md)",
+                      background: "rgba(255, 255, 255, 0.01)",
+                      border: "1px solid rgba(255,255,255,0.02)",
+                      transition: "background 0.2s ease",
+                    }}
+                  >
+                    <img
+                      src={rec.thumbnail}
+                      alt={rec.title}
+                      style={{ width: 36, height: 27, borderRadius: 4, objectFit: "cover", flexShrink: 0 }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 500,
+                          fontSize: "0.78rem",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          color: "#f1f0ff",
+                        }}
+                      >
+                        {rec.title}
+                      </div>
+                      <div style={{ color: "var(--color-text-muted)", fontSize: "0.7rem", marginTop: 1 }}>
+                        {rec.channelTitle}
+                      </div>
+                    </div>
+                    <button
+                      className="btn btn-icon"
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: "50%",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 0,
+                      }}
+                      onClick={() => addRecommendedSong(rec)}
+                      title="Add to queue"
+                    >
+                      <Plus size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
