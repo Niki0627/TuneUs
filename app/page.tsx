@@ -136,11 +136,11 @@ function Navbar() {
         </span>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Link href="/login" className="btn btn-ghost" style={{ padding: "8px 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Link href="/login" className="btn btn-ghost" style={{ padding: "8px 16px" }}>
           Sign In
         </Link>
-        <Link href="/login" className="btn btn-primary" style={{ padding: "8px 20px" }}>
+        <Link href="/login" className="btn btn-primary" style={{ padding: "8px 16px" }}>
           Get Started
         </Link>
       </div>
@@ -192,12 +192,11 @@ function Hero() {
       />
 
       <div
+        className="grid grid-cols-1 lg:grid-cols-2"
         style={{
           maxWidth: 1100,
           width: "100%",
           margin: "0 auto",
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
           gap: 64,
           alignItems: "center",
         }}
@@ -404,9 +403,8 @@ function Features() {
       </div>
 
       <div
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, 1fr)",
           gap: 20,
         }}
       >
@@ -484,9 +482,8 @@ function HowItWorks() {
         </div>
 
         <div
+          className="grid grid-cols-1 md:grid-cols-3"
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(3, 1fr)",
             gap: 32,
             position: "relative",
           }}
@@ -574,9 +571,8 @@ function Testimonials() {
       </div>
 
       <div
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, 1fr)",
           gap: 20,
         }}
       >
@@ -702,11 +698,11 @@ function CTA() {
   return (
     <section style={{ padding: "100px 24px" }}>
       <div
+        className="px-6 py-12 sm:px-12 sm:py-16"
         style={{
           maxWidth: 800,
           margin: "0 auto",
           textAlign: "center",
-          padding: "64px 48px",
           borderRadius: 32,
           background: "linear-gradient(135deg, rgba(139,92,246,0.15) 0%, rgba(236,72,153,0.1) 100%)",
           border: "1px solid var(--color-border-bright)",

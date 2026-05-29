@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePlayerStore } from "@/lib/stores/playerStore";
-import { getLyrics, LyricLine } from "@/lib/lyrics/client";
+import { fetchLyrics, LyricLine } from "@/lib/lyrics/client";
 import { Music, Eye, EyeOff } from "lucide-react";
 
 export default function LyricsPanel() {
@@ -10,6 +10,7 @@ export default function LyricsPanel() {
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [showLyrics, setShowLyrics] = useState(true);
+  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLDivElement>(null);
 
@@ -20,11 +21,29 @@ export default function LyricsPanel() {
     if (!song) {
       setLyrics([]);
       setActiveIndex(-1);
+      setLoading(false);
       return;
     }
-    const trackLyrics = getLyrics(song.title, song.artist, song.duration_ms);
-    setLyrics(trackLyrics);
-  }, [song?.id]);
+
+    let active = true;
+    setLoading(true);
+    fetchLyrics(song.title, song.artist, song.duration_ms)
+      .then((trackLyrics) => {
+        if (!active) return;
+        setLyrics(trackLyrics);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("Error fetching lyrics:", err);
+        if (!active) return;
+        setLyrics([]);
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [song?.id, song?.title, song?.artist]);
 
   // Update active index based on localPosition
   useEffect(() => {
@@ -138,6 +157,32 @@ export default function LyricsPanel() {
           >
             Lyrics hidden. Tap the eye icon to show.
           </div>
+        ) : loading ? (
+          <div
+            style={{
+              textAlign: "center",
+              color: "var(--color-text-muted)",
+              fontSize: "0.85rem",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 16,
+              padding: "40px 0",
+            }}
+          >
+            <div
+              style={{
+                width: 24,
+                height: 24,
+                border: "2px solid rgba(139, 92, 246, 0.2)",
+                borderTopColor: "var(--color-violet-400)",
+                borderRadius: "50%",
+              }}
+              className="animate-spin"
+            />
+            <span>Fetching sync lyrics...</span>
+          </div>
         ) : lyrics.length === 0 ? (
           <div
             style={{
@@ -146,7 +191,7 @@ export default function LyricsPanel() {
               fontSize: "0.85rem",
             }}
           >
-            Loading lyrics...
+            No lyrics found for this song.
           </div>
         ) : (
           lyrics.map((line, index) => {

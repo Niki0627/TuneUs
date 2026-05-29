@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { usePlayerStore } from "@/lib/stores/playerStore";
 import { Room, Profile, RoomMember, RoomState, QueueTrack, Message } from "@/types";
@@ -32,10 +32,25 @@ export default function RoomClient({
   const { setRoomState, setQueue, setPresence } = usePlayerStore();
   const channelRef = useRef<any>(null);
 
+  const [isMobile, setIsMobile] = useState(false);
+  const [activeTab, setActiveTab] = useState<"queue" | "lyrics" | "chat">("queue");
+  const [mounted, setMounted] = useState(false);
+
   // Initialize store with server data
   useEffect(() => {
     if (initialRoomState) setRoomState(initialRoomState);
     setQueue(initialQueue);
+  }, []);
+
+  // Monitor screen size for responsiveness
+  useEffect(() => {
+    setMounted(true);
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 1024);
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   // Subscribe to Supabase Realtime
@@ -126,6 +141,163 @@ export default function RoomClient({
     };
   }, [room.id]);
 
+  // Default layout (rendered during SSR or on Desktop)
+  const renderDesktopLayout = () => (
+    <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      {/* Left: Player + Queue */}
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          overflow: "hidden",
+          borderRight: "1px solid var(--color-border)",
+        }}
+      >
+        <PlayerBar room={room} currentUser={currentUser} />
+        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+          <QueuePanel room={room} currentUser={currentUser} />
+          <div style={{ width: 1, background: "var(--color-border)", flexShrink: 0 }} />
+          <LyricsPanel />
+        </div>
+      </div>
+
+      {/* Right: Chat + Members */}
+      <div
+        style={{
+          width: 360,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          flexShrink: 0,
+        }}
+      >
+        <MemberList />
+        <ChatPanel
+          room={room}
+          currentUser={currentUser}
+          initialMessages={initialMessages}
+        />
+      </div>
+    </div>
+  );
+
+  // Mobile layout: Stacked player with tabs for Queue / Lyrics / Chat
+  const renderMobileLayout = () => (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
+      {/* Mobile Player */}
+      <PlayerBar room={room} currentUser={currentUser} />
+
+      {/* Tab Navigation */}
+      <div
+        style={{
+          display: "flex",
+          background: "var(--color-surface)",
+          borderBottom: "1px solid var(--color-border)",
+          flexShrink: 0,
+        }}
+      >
+        <button
+          onClick={() => setActiveTab("queue")}
+          style={{
+            flex: 1,
+            padding: "14px 0",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            color: activeTab === "queue" ? "#ffffff" : "var(--color-text-secondary)",
+            borderBottom: activeTab === "queue" ? "2px solid var(--color-violet-500)" : "2px solid transparent",
+            background: "transparent",
+            borderLeft: "none",
+            borderRight: "none",
+            borderTop: "none",
+            cursor: "pointer",
+            transition: "all 0.2s var(--ease-smooth)",
+            outline: "none",
+          }}
+        >
+          Queue
+        </button>
+        <button
+          onClick={() => setActiveTab("lyrics")}
+          style={{
+            flex: 1,
+            padding: "14px 0",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            color: activeTab === "lyrics" ? "#ffffff" : "var(--color-text-secondary)",
+            borderBottom: activeTab === "lyrics" ? "2px solid var(--color-violet-500)" : "2px solid transparent",
+            background: "transparent",
+            borderLeft: "none",
+            borderRight: "none",
+            borderTop: "none",
+            cursor: "pointer",
+            transition: "all 0.2s var(--ease-smooth)",
+            outline: "none",
+          }}
+        >
+          Lyrics
+        </button>
+        <button
+          onClick={() => setActiveTab("chat")}
+          style={{
+            flex: 1,
+            padding: "14px 0",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+            color: activeTab === "chat" ? "#ffffff" : "var(--color-text-secondary)",
+            borderBottom: activeTab === "chat" ? "2px solid var(--color-violet-500)" : "2px solid transparent",
+            background: "transparent",
+            borderLeft: "none",
+            borderRight: "none",
+            borderTop: "none",
+            cursor: "pointer",
+            transition: "all 0.2s var(--ease-smooth)",
+            outline: "none",
+          }}
+        >
+          Chat & Users
+        </button>
+      </div>
+
+      {/* Tab Panels */}
+      <div style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}>
+        {activeTab === "queue" && (
+          <div style={{ display: "flex", flex: 1, flexDirection: "column", height: "100%" }}>
+            <QueuePanel room={room} currentUser={currentUser} />
+          </div>
+        )}
+        {activeTab === "lyrics" && (
+          <div style={{ display: "flex", flex: 1, flexDirection: "column", height: "100%" }}>
+            <LyricsPanel />
+          </div>
+        )}
+        {activeTab === "chat" && (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              flex: 1,
+              height: "100%",
+              overflow: "hidden",
+            }}
+          >
+            {/* Horizontal or smaller MemberList on top of Chat on mobile */}
+            <div style={{ maxHeight: 110, overflowY: "auto", borderBottom: "1px solid var(--color-border)", background: "rgba(0,0,0,0.15)" }}>
+              <MemberList />
+            </div>
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+              <ChatPanel
+                room={room}
+                currentUser={currentUser}
+                initialMessages={initialMessages}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div
       style={{
@@ -137,44 +309,7 @@ export default function RoomClient({
     >
       <RoomHeader room={room} />
 
-      {/* Main layout */}
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-        {/* Left: Player + Queue */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            overflow: "hidden",
-            borderRight: "1px solid var(--color-border)",
-          }}
-        >
-          <PlayerBar room={room} currentUser={currentUser} />
-          <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-            <QueuePanel room={room} currentUser={currentUser} />
-            <div style={{ width: 1, background: "var(--color-border)", flexShrink: 0 }} />
-            <LyricsPanel />
-          </div>
-        </div>
-
-        {/* Right: Chat + Members */}
-        <div
-          style={{
-            width: 360,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            flexShrink: 0,
-          }}
-        >
-          <MemberList />
-          <ChatPanel
-            room={room}
-            currentUser={currentUser}
-            initialMessages={initialMessages}
-          />
-        </div>
-      </div>
+      {!mounted || !isMobile ? renderDesktopLayout() : renderMobileLayout()}
     </div>
   );
 }

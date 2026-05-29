@@ -71,7 +71,7 @@ export default function AppNav({ profile }: { profile: Profile | null }) {
                 }}
               >
                 <link.icon size={14} />
-                {link.label}
+                <span className="hidden sm:inline">{link.label}</span>
               </Link>
             );
           })}
@@ -88,7 +88,7 @@ export default function AppNav({ profile }: { profile: Profile | null }) {
               <User size={14} color="#fff" />
             </div>
           )}
-          <span style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)" }}>
+          <span className="hidden sm:inline" style={{ fontSize: "0.85rem", color: "var(--color-text-secondary)" }}>
             {profile?.username ?? "You"}
           </span>
         </div>
