@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Memory } from "@/types";
 import { BookHeart, Music2, Calendar, ArrowRight } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
@@ -15,6 +15,11 @@ function formatMs(ms: number) {
 
 export default function MemoriesClient({ memories }: { memories: (Memory & { profile?: any; room?: any })[] }) {
   const [selected, setSelected] = useState<Memory & { profile?: any; room?: any } | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px" }}>
@@ -133,7 +138,7 @@ export default function MemoriesClient({ memories }: { memories: (Memory & { pro
                       <div style={{ textAlign: "right", flexShrink: 0 }}>
                         <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
                           <Calendar size={11} />
-                          {format(new Date(memory.created_at), "MMM d, yyyy")}
+                          {mounted ? format(new Date(memory.created_at), "MMM d, yyyy") : ""}
                         </div>
                         {memory.room && (
                           <div style={{ fontSize: "0.72rem", color: "var(--color-violet-400)", marginTop: 2 }}>
@@ -161,7 +166,7 @@ export default function MemoriesClient({ memories }: { memories: (Memory & { pro
                     )}
 
                     <div style={{ marginTop: 8, fontSize: "0.72rem", color: "var(--color-text-muted)" }}>
-                      Saved by {memory.profile?.username ?? "you"} · {formatDistanceToNow(new Date(memory.created_at), { addSuffix: true })}
+                      Saved by {memory.profile?.username ?? "you"} {mounted ? `· ${formatDistanceToNow(new Date(memory.created_at), { addSuffix: true })}` : ""}
                     </div>
                   </div>
                 </div>
@@ -208,7 +213,7 @@ export default function MemoriesClient({ memories }: { memories: (Memory & { pro
 
               <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", marginBottom: 4 }}>Saved on</div>
               <div style={{ fontSize: "0.875rem", marginBottom: 16 }}>
-                {format(new Date(selected.created_at), "MMMM d, yyyy")}
+                {mounted ? format(new Date(selected.created_at), "MMMM d, yyyy") : ""}
               </div>
 
               <a

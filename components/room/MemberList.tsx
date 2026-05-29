@@ -12,96 +12,119 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function MemberList() {
   const presence = usePlayerStore((s) => s.presence);
+  const roomState = usePlayerStore((s) => s.roomState);
+  const isPlaying = roomState?.is_playing ?? false;
 
   return (
     <div
       style={{
-        borderBottom: "1px solid var(--color-border)",
-        flexShrink: 0,
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
       }}
     >
       {/* Header */}
       <div
-        className="hidden md:flex"
         style={{
-          padding: "10px 16px",
-          borderBottom: "1px solid var(--color-border)",
+          padding: "16px 20px 12px",
+          display: "flex",
           alignItems: "center",
           gap: 8,
+          flexShrink: 0,
         }}
       >
-        <Users size={14} color="var(--color-violet-400)" />
-        <span style={{ fontWeight: 600, fontSize: "0.85rem" }}>
-          Members
-        </span>
-        <span className="badge badge-violet" style={{ padding: "2px 8px" }}>
-          {presence.length}
+        <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "#fff", letterSpacing: "0.02em" }}>
+          Members ({presence.length})
         </span>
       </div>
 
-      {/* Members */}
+      {/* Members List */}
       <div
-        className="flex flex-row overflow-x-auto gap-3 p-3 md:flex-col md:overflow-x-visible md:p-2 md:gap-1.5 custom-scrollbar"
+        className="custom-scrollbar"
         style={{
-          msOverflowStyle: "none",
-          scrollbarWidth: "none",
+          flex: 1,
+          overflowY: "auto",
+          padding: "0 12px 12px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 6,
         }}
       >
         {presence.length === 0 && (
-          <div style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", padding: "4px 4px" }}>
+          <div style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", padding: "12px 8px" }}>
             No one here yet…
           </div>
         )}
         {presence.map((p) => (
           <div
             key={p.user_id}
-            className="flex flex-row items-center gap-2 p-1 flex-shrink-0"
             style={{
-              background: "rgba(255,255,255,0.02)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "8px 12px",
               borderRadius: "var(--radius-md)",
-              padding: "4px 8px",
+              background: "rgba(255, 255, 255, 0.015)",
+              border: "1px solid rgba(255,255,255,0.01)",
+              transition: "background 0.2s ease",
             }}
           >
-            <div style={{ position: "relative" }}>
-              {p.avatar_url ? (
-                <img src={p.avatar_url} alt={p.username} className="avatar avatar-sm" />
-              ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
+              <div style={{ position: "relative", flexShrink: 0 }}>
+                {p.avatar_url ? (
+                  <img src={p.avatar_url} alt={p.username} className="avatar avatar-sm" style={{ width: 32, height: 32 }} />
+                ) : (
+                  <div
+                    className="avatar avatar-sm"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      background: "var(--gradient-brand)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "0.75rem",
+                      color: "#fff",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {p.username?.[0]?.toUpperCase() ?? "?"}
+                  </div>
+                )}
                 <div
-                  className="avatar avatar-sm"
                   style={{
-                    background: "var(--gradient-brand)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "0.6rem",
-                    color: "#fff",
+                    position: "absolute",
+                    bottom: -1,
+                    right: -1,
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    background: p.status === "listening" ? "#4ade80" : "var(--color-text-muted)",
+                    border: "2px solid #0a0a0f",
                   }}
-                >
-                  {p.username?.[0]?.toUpperCase() ?? "?"}
+                />
+              </div>
+              
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: "0.82rem", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {p.username}
                 </div>
-              )}
-              <div
-                className={`presence-dot presence-${p.status} md:hidden`}
-                style={{
-                  position: "absolute",
-                  bottom: -1,
-                  right: -1,
-                  border: "1.5px solid var(--color-bg)",
-                }}
-              />
-            </div>
-            
-            <div className="flex flex-col md:flex-1 md:min-w-0">
-              <div style={{ fontWeight: 500, fontSize: "0.82rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {p.username}
-              </div>
-              <div className="hidden md:flex" style={{ alignItems: "center", gap: 4 }}>
-                <div className={`presence-dot presence-${p.status}`} />
-                <span style={{ fontSize: "0.72rem", color: "var(--color-text-muted)" }}>
-                  {STATUS_LABELS[p.status] ?? p.status}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                  <span style={{ fontSize: "0.7rem", color: p.status === "listening" ? "#4ade80" : "var(--color-text-muted)", fontWeight: 500 }}>
+                    {STATUS_LABELS[p.status] ?? p.status}
+                  </span>
+                </div>
               </div>
             </div>
+
+            {/* Equalizer animation on the right for listening members */}
+            {p.status === "listening" && isPlaying && (
+              <div className="waveform" style={{ height: 12, gap: 2, marginRight: 4, flexShrink: 0 }}>
+                <div className="waveform-bar" style={{ width: 2, height: 12, background: "var(--color-pink-500)" }} />
+                <div className="waveform-bar" style={{ width: 2, height: 12, background: "var(--color-pink-500)" }} />
+                <div className="waveform-bar" style={{ width: 2, height: 12, background: "var(--color-pink-500)" }} />
+              </div>
+            )}
           </div>
         ))}
       </div>

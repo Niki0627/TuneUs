@@ -84,6 +84,34 @@ function parseDuration(iso: string): number {
 }
 
 /**
+ * Get details for a single YouTube video.
+ */
+export async function getVideoDetails(
+  videoId: string
+): Promise<{ title: string; channelTitle: string; thumbnail: string } | null> {
+  const params = new URLSearchParams({
+    part: "snippet",
+    id: videoId,
+    key: API_KEY,
+  });
+
+  const res = await fetch(`${YOUTUBE_API_BASE}/videos?${params}`);
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const item = data.items?.[0];
+  if (!item) return null;
+
+  return {
+    title: decodeHtmlEntities(item.snippet.title),
+    channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
+    thumbnail:
+      item.snippet.thumbnails?.medium?.url ??
+      item.snippet.thumbnails?.default?.url,
+  };
+}
+
+/**
  * Build a Song object from a YouTube search result + duration.
  */
 export function buildSong(
@@ -99,3 +127,13 @@ export function buildSong(
     source_url: `https://www.youtube.com/watch?v=${result.videoId}`,
   };
 }
+
+/**
+ * Helper to extract YouTube video ID from a URL.
+ */
+export function extractYouTubeId(url: string): string | null {
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+  const match = url.match(regExp);
+  return (match && match[2].length === 11) ? match[2] : null;
+}
+

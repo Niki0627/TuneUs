@@ -5,9 +5,10 @@ import { usePlayerStore } from "@/lib/stores/playerStore";
 import { createClient } from "@/lib/supabase/client";
 import { Room, Profile, Song } from "@/types";
 import {
-  Play, Pause, SkipForward, Volume2, VolumeX, Heart, BookmarkPlus, Loader2
+  Play, Pause, SkipForward, Volume2, VolumeX, Heart, BookmarkPlus, Loader2, Shuffle, RotateCcw, SkipBack
 } from "lucide-react";
 import { toast } from "sonner";
+import { searchYouTube, getVideoDurations, buildSong } from "@/lib/youtube/client";
 
 declare global {
   interface Window {
@@ -23,6 +24,49 @@ function formatMs(ms: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
+const BACKUP_PLAYLIST: Song[] = [
+  {
+    id: "h5D3LE1a86Y",
+    title: "Golden Hour",
+    artist: "JVKE",
+    thumbnail: "https://img.youtube.com/vi/h5D3LE1a86Y/hqdefault.jpg",
+    duration_ms: 209000,
+    source_url: "https://www.youtube.com/watch?v=h5D3LE1a86Y",
+  },
+  {
+    id: "yKNxeF4Kxyc",
+    title: "Yellow",
+    artist: "Coldplay",
+    thumbnail: "https://img.youtube.com/vi/yKNxeF4Kxyc/hqdefault.jpg",
+    duration_ms: 266000,
+    source_url: "https://www.youtube.com/watch?v=yKNxeF4Kxyc",
+  },
+  {
+    id: "GDlLqyUee3k",
+    title: "Lover",
+    artist: "Taylor Swift",
+    thumbnail: "https://img.youtube.com/vi/GDlLqyUee3k/hqdefault.jpg",
+    duration_ms: 221000,
+    source_url: "https://www.youtube.com/watch?v=GDlLqyUee3k",
+  },
+  {
+    id: "viIMfRQQ144",
+    title: "Ocean Eyes",
+    artist: "Billie Eilish",
+    thumbnail: "https://img.youtube.com/vi/viIMfRQQ144/hqdefault.jpg",
+    duration_ms: 200000,
+    source_url: "https://www.youtube.com/watch?v=viIMfRQQ144",
+  },
+  {
+    id: "u3y12sNqQpQ",
+    title: "Die For You",
+    artist: "The Weeknd",
+    thumbnail: "https://img.youtube.com/vi/u3y12sNqQpQ/hqdefault.jpg",
+    duration_ms: 251000,
+    source_url: "https://www.youtube.com/watch?v=u3y12sNqQpQ",
+  }
+];
+
 function parseDate(dateStr: any): Date {
   if (!dateStr) return new Date();
   if (typeof dateStr === "string") {
@@ -35,7 +79,7 @@ function parseDate(dateStr: any): Date {
 
 export default function PlayerBar({ room, currentUser }: { room: Room; currentUser: Profile }) {
   const supabase = createClient();
-  const { roomState, setRoomState, localPosition, setLocalPosition, playerReady, setPlayerReady, queue, setQueue } = usePlayerStore();
+  const { roomState, setRoomState, localPosition, setLocalPosition, playerReady, setPlayerReady, queue, setQueue, autoplay } = usePlayerStore();
   const playerRef = useRef<any>(null);
   const iframeRef = useRef<HTMLDivElement>(null);
   const tickerRef = useRef<any>(null);
@@ -46,6 +90,24 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
 
   const song: Song | null = roomState?.current_song ?? null;
   const isPlaying = roomState?.is_playing ?? false;
+  const [shuffleActive, setShuffleActive] = useState(false);
+  const [repeatActive, setRepeatActive] = useState(false);
+  const [isLiked, setIsLiked] = useState(false);
+
+  const setPlaybackActions = usePlayerStore((s) => s.setPlaybackActions);
+
+  useEffect(() => {
+    setPlaybackActions({
+      togglePlay,
+      skip,
+      seekTo: (ms: number) => {
+        if (playerRef.current && typeof playerRef.current.seekTo === "function") {
+          playerRef.current.seekTo(ms / 1000, true);
+        }
+        broadcastState({ position_ms: ms });
+      }
+    });
+  }, [isPlaying, song, localPosition, queue, playerReady]);
 
   // Load YouTube IFrame API
   useEffect(() => {
@@ -204,7 +266,34 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   }
 
   async function skip() {
-    if (queue.length === 0) return;
+    const currentAutoplay = usePlayerStore.getState().autoplay;
+    if (queue.length === 0) {
+      if (currentAutoplay && song) {
+        toast.info("Queue ended. Autoplay selecting next song... 🪄");
+        try {
+          const query = `${song.artist} official audio`;
+          const res = await searchYouTube(query, 10);
+          const candidates = res.filter(r => r.videoId !== song.id);
+          if (candidates.length > 0) {
+            const nextCandidate = candidates[0];
+            const durations = await getVideoDurations([nextCandidate.videoId]);
+            const durationMs = durations[nextCandidate.videoId] ?? 180000;
+            const nextSong = buildSong(nextCandidate, durationMs);
+            await broadcastState({ current_song: nextSong, position_ms: 0, is_playing: true });
+            toast.success(`Autoplay: Playing "${nextSong.title}" 🎶`);
+            return;
+          }
+        } catch (err) {
+          console.error("Autoplay failed:", err);
+          // Fallback to static list
+          const fallbackSong = BACKUP_PLAYLIST[Math.floor(Math.random() * BACKUP_PLAYLIST.length)];
+          await broadcastState({ current_song: fallbackSong, position_ms: 0, is_playing: true });
+          toast.success(`Autoplay Fallback: Playing "${fallbackSong.title}" 🎶`);
+          return;
+        }
+      }
+      return;
+    }
     const next = queue[0];
     // Remove from queue
     await supabase.from("queue_tracks").delete().eq("id", next.id);
@@ -228,14 +317,6 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
     await skip();
   }
 
-  function seekTo(e: React.MouseEvent<HTMLDivElement>) {
-    if (!song || !song.duration_ms) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = (e.clientX - rect.left) / rect.width;
-    const ms = Math.floor(ratio * song.duration_ms);
-    broadcastState({ position_ms: ms });
-  }
-
   async function saveMemory() {
     if (!song) return;
     setSavingMemory(true);
@@ -254,278 +335,216 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   return (
     <div
       style={{
-        position: "relative",
-        background: "rgba(17, 17, 24, 0.75)",
-        backdropFilter: "blur(24px)",
-        WebkitBackdropFilter: "blur(24px)",
-        borderBottom: "1px solid var(--color-border)",
-        padding: "24px 28px",
-        flexShrink: 0,
-        overflow: "hidden",
-        boxShadow: "var(--shadow-card)",
+        position: "fixed",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 76,
+        background: "rgba(10, 10, 15, 0.95)",
+        backdropFilter: "blur(20px)",
+        borderTop: "1px solid var(--color-border)",
+        padding: "0 24px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        zIndex: 100,
+        boxShadow: "0 -8px 32px rgba(0,0,0,0.5)",
       }}
     >
-      {/* Blurred album art color glow */}
-      {song && (
-        <div
-          style={{
-            position: "absolute",
-            top: "-60%",
-            left: "-20%",
-            width: "140%",
-            height: "220%",
-            background: `radial-gradient(circle, rgba(139, 92, 246, 0.12) 0%, rgba(236, 72, 153, 0.04) 40%, transparent 70%)`,
-            filter: "blur(80px)",
-            opacity: isPlaying ? 0.95 : 0.5,
-            transition: "all 1s ease",
-            pointerEvents: "none",
-            zIndex: 0,
-          }}
-        />
-      )}
-
       {/* Hidden YouTube player */}
       <div ref={iframeRef} style={{ display: "none" }} />
 
-      <div style={{ position: "relative", zIndex: 1 }}>
-        {/* Song info row */}
+      {/* Left side: Mini Album Cover & Metadata */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 180, maxWidth: 280 }}>
         {song ? (
           <>
-            <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 20 }}>
-              {/* Spinning Vinyl Record Disc */}
-              <div
-                style={{
-                  position: "relative",
-                  width: 72,
-                  height: 72,
-                  borderRadius: "50%",
-                  background: "radial-gradient(circle, #2d2d38 0%, #111118 60%, #000000 100%)",
-                  border: "4px solid #181822",
-                  boxShadow: "0 8px 24px rgba(0,0,0,0.6), inset 0 0 10px rgba(255,255,255,0.05)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  animation: isPlaying ? "spin-slow 10s linear infinite" : "none",
-                  flexShrink: 0,
-                  transition: "transform 0.4s var(--ease-spring)",
-                }}
-              >
-                {/* Vinyl Grooves */}
-                <div style={{ position: "absolute", inset: 6, borderRadius: "50%", border: "1px dashed rgba(255,255,255,0.025)" }} />
-                <div style={{ position: "absolute", inset: 12, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.02)" }} />
-                <div style={{ position: "absolute", inset: 18, borderRadius: "50%", border: "1px dashed rgba(255,255,255,0.025)" }} />
-
-                {/* Song artwork label */}
-                <img
-                  src={song.thumbnail}
-                  alt={song.title}
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    border: "1.5px solid #111118",
-                  }}
-                />
-
-                {/* Spindle center hole */}
-                <div
-                  style={{
-                    position: "absolute",
-                    width: 6,
-                    height: 6,
-                    borderRadius: "50%",
-                    background: "var(--color-bg)",
-                    border: "1px solid #333",
-                  }}
-                />
-              </div>
-
-              {/* Title & Artist */}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    fontWeight: 700,
-                    fontSize: "1.05rem",
-                    color: "#ffffff",
-                    marginBottom: 4,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    letterSpacing: "-0.01em",
-                  }}
-                >
-                  {song.title}
-                </div>
-                <div style={{ color: "var(--color-text-secondary)", fontSize: "0.85rem", fontWeight: 500 }}>
-                  {song.artist}
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <button
-                  id="player-save-memory"
-                  className="btn btn-icon"
-                  style={{ width: 36, height: 36, borderRadius: "50%" }}
-                  title="Bookmark to Memories"
-                  onClick={saveMemory}
-                  disabled={savingMemory}
-                >
-                  {savingMemory ? (
-                    <Loader2 size={14} style={{ animation: "spin-slow 1s linear infinite" }} />
-                  ) : (
-                    <BookmarkPlus size={14} />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Progress bar container */}
-            <div style={{ marginBottom: 16 }}>
-              <div
-                className="progress-bar"
-                style={{
-                  height: 5,
-                  background: "rgba(255,255,255,0.08)",
-                  borderRadius: 2.5,
-                  cursor: "pointer",
-                  transition: "all 0.2s ease",
-                  overflow: "visible",
-                }}
-                onClick={seekTo}
-                id="player-progress"
-                onMouseEnter={(e) => { e.currentTarget.style.height = "7px"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.height = "5px"; }}
-              >
-                <div
-                  className="progress-fill"
-                  style={{
-                    width: `${Math.min(progress * 100, 100)}%`,
-                    borderRadius: 2.5,
-                    position: "relative",
-                  }}
-                >
-                  {/* Slider Thumb knob on hover */}
-                  <div
-                    style={{
-                      position: "absolute",
-                      right: -5,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      background: "#ffffff",
-                      boxShadow: "0 0 10px rgba(139,92,246,0.8)",
-                    }}
-                  />
-                </div>
-              </div>
-              
-              {/* Playback time labels */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: "0.75rem",
-                  color: "var(--color-text-secondary)",
-                  marginTop: 8,
-                  fontWeight: 500,
-                }}
-              >
-                <span>{formatMs(localPosition)}</span>
-                <span>{formatMs(song.duration_ms)}</span>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div
-            style={{
-              padding: "24px",
-              textAlign: "center",
-              color: "var(--color-text-secondary)",
-              fontSize: "0.85rem",
-              background: "rgba(255,255,255,0.02)",
-              borderRadius: "var(--radius-lg)",
-              border: "1px dashed var(--color-border)",
-              marginBottom: 20,
-            }}
-          >
-            🎵 No song playing. Search YouTube and add one to the queue to start!
-          </div>
-        )}
-
-        {/* Playback Controls Row */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          {/* Play/Pause & Skip buttons */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <button
-              id="player-toggle"
-              className="btn btn-primary"
+            <img
+              src={song.thumbnail}
+              alt={song.title}
               style={{
-                width: 48,
-                height: 48,
-                padding: 0,
-                borderRadius: "50%",
-                boxShadow: "0 6px 20px rgba(139, 92, 246, 0.4)",
-              }}
-              onClick={togglePlay}
-              disabled={!song}
-            >
-              {isPlaying ? (
-                <Pause size={18} fill="currentColor" />
-              ) : (
-                <Play size={18} fill="currentColor" style={{ marginLeft: 3 }} />
-              )}
-            </button>
-            
-            <button
-              id="player-skip"
-              className="btn btn-icon"
-              style={{ width: 38, height: 38, borderRadius: "50%" }}
-              onClick={skip}
-              disabled={queue.length === 0}
-              title="Skip to next song"
-            >
-              <SkipForward size={14} />
-            </button>
-          </div>
-
-          {/* Volume controls */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button
-              id="player-mute"
-              className="btn btn-icon"
-              style={{ width: 34, height: 34, borderRadius: "50%" }}
-              onClick={() => setMuted((m) => !m)}
-              title={muted ? "Unmute" : "Mute"}
-            >
-              {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={muted ? 0 : volume}
-              onChange={(e) => {
-                setMuted(false);
-                setVolume(Number(e.target.value));
-              }}
-              style={{
-                width: 80,
-                height: 4,
-                borderRadius: 2,
-                appearance: "none",
-                WebkitAppearance: "none",
-                background: "rgba(255,255,255,0.1)",
-                outline: "none",
-                accentColor: "var(--color-violet-500)",
-                cursor: "pointer",
+                width: 40,
+                height: 40,
+                borderRadius: "var(--radius-sm)",
+                objectFit: "cover",
+                border: "1px solid rgba(255,255,255,0.05)",
               }}
             />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontWeight: 600,
+                  fontSize: "0.82rem",
+                  color: "#fff",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {song.title}
+              </div>
+              <div
+                style={{
+                  fontSize: "0.72rem",
+                  color: "var(--color-text-secondary)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  marginTop: 2,
+                }}
+              >
+                {song.artist}
+              </div>
+            </div>
+            <button
+              onClick={() => setIsLiked(!isLiked)}
+              style={{ background: "none", border: "none", cursor: "pointer", padding: 4, display: "flex", alignItems: "center", marginLeft: 4 }}
+            >
+              <Heart size={13} fill={isLiked ? "var(--color-pink-500)" : "none"} color={isLiked ? "var(--color-pink-500)" : "var(--color-text-secondary)"} />
+            </button>
+          </>
+        ) : (
+          <div style={{ fontSize: "0.78rem", color: "var(--color-text-muted)" }}>
+            No song playing
           </div>
+        )}
+      </div>
+
+      {/* Center side: Playback Controls & Progress */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flex: 1, maxWidth: 500, margin: "0 24px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <button
+            onClick={() => setShuffleActive(!shuffleActive)}
+            style={{ background: "none", border: "none", cursor: "pointer", color: shuffleActive ? "var(--color-pink-400)" : "var(--color-text-muted)" }}
+          >
+            <Shuffle size={13} />
+          </button>
+          <button
+            onClick={() => {
+              if (playerRef.current && typeof playerRef.current.seekTo === "function") {
+                playerRef.current.seekTo(0, true);
+              }
+              broadcastState({ position_ms: 0 });
+            }}
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)" }}
+            disabled={!song}
+          >
+            <SkipBack size={13} />
+          </button>
+          <button
+            onClick={togglePlay}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: "50%",
+              background: "var(--color-pink-500)",
+              border: "none",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#fff",
+              boxShadow: "0 2px 8px rgba(236,72,153,0.3)",
+            }}
+            disabled={!song}
+          >
+            {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" style={{ marginLeft: 2 }} />}
+          </button>
+          <button
+            onClick={skip}
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)" }}
+            disabled={queue.length === 0 && !(autoplay && song)}
+          >
+            <SkipForward size={13} />
+          </button>
+          <button
+            onClick={() => setRepeatActive(!repeatActive)}
+            style={{ background: "none", border: "none", cursor: "pointer", color: repeatActive ? "var(--color-pink-400)" : "var(--color-text-muted)" }}
+          >
+            <RotateCcw size={13} />
+          </button>
         </div>
+
+        {/* Progress row */}
+        {song && (
+          <div style={{ display: "flex", alignItems: "center", width: "100%", gap: 10 }}>
+            <span style={{ fontSize: "0.68rem", color: "var(--color-text-secondary)", minWidth: 26, textAlign: "right" }}>{formatMs(localPosition)}</span>
+            <div
+              className="progress-bar"
+              style={{
+                height: 3,
+                background: "rgba(255,255,255,0.06)",
+                borderRadius: 1.5,
+                cursor: "pointer",
+                position: "relative",
+                flex: 1,
+              }}
+              onClick={(e) => {
+                if (!song.duration_ms) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / rect.width;
+                const ms = Math.floor(ratio * song.duration_ms);
+                if (playerRef.current && typeof playerRef.current.seekTo === "function") {
+                  playerRef.current.seekTo(ms / 1000, true);
+                }
+                broadcastState({ position_ms: ms });
+              }}
+            >
+              <div
+                className="progress-fill"
+                style={{
+                  width: `${Math.min(progress * 100, 100)}%`,
+                  background: "var(--color-pink-500)",
+                  borderRadius: 1.5,
+                }}
+              />
+            </div>
+            <span style={{ fontSize: "0.68rem", color: "var(--color-text-secondary)", minWidth: 26 }}>{formatMs(song.duration_ms)}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Right side: Volume & Extra options */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 160, justifyContent: "flex-end" }}>
+        <button
+          onClick={() => setMuted((m) => !m)}
+          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)" }}
+        >
+          {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={muted ? 0 : volume}
+          onChange={(e) => {
+            setMuted(false);
+            setVolume(Number(e.target.value));
+          }}
+          style={{
+            width: 80,
+            height: 3,
+            borderRadius: 1.5,
+            appearance: "none",
+            WebkitAppearance: "none",
+            background: "rgba(255,255,255,0.1)",
+            outline: "none",
+            accentColor: "var(--color-pink-500)",
+            cursor: "pointer",
+          }}
+        />
+        <button
+          id="player-save-memory"
+          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-secondary)", padding: 4 }}
+          onClick={saveMemory}
+          disabled={savingMemory}
+          title="Save Memory"
+        >
+          {savingMemory ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <BookmarkPlus size={14} />
+          )}
+        </button>
       </div>
     </div>
   );

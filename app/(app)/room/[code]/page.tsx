@@ -74,6 +74,32 @@ export default async function RoomPage({ params }: { params: Promise<{ code: str
     .order("created_at", { ascending: true })
     .limit(50);
 
+  // Get user's joined rooms for left sidebar
+  const { data: memberRooms } = await supabase
+    .from("room_members")
+    .select("room_id")
+    .eq("user_id", user.id);
+
+  const userRoomIds = memberRooms?.map((mr) => mr.room_id) ?? [];
+  let userRooms: any[] = [];
+  if (userRoomIds.length > 0) {
+    const { data } = await supabase
+      .from("rooms")
+      .select("*")
+      .in("id", userRoomIds);
+    
+    if (data) {
+      const countsPromises = data.map(async (r) => {
+        const { count } = await supabase
+          .from("room_members")
+          .select("*", { count: "exact", head: true })
+          .eq("room_id", r.id);
+        return { ...r, member_count: count ?? 0 };
+      });
+      userRooms = await Promise.all(countsPromises);
+    }
+  }
+
   return (
     <RoomClient
       room={room}
@@ -82,6 +108,7 @@ export default async function RoomPage({ params }: { params: Promise<{ code: str
       initialRoomState={roomState}
       initialQueue={queue ?? []}
       initialMessages={messages ?? []}
+      userRooms={userRooms}
     />
   );
 }

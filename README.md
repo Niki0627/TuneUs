@@ -7,10 +7,14 @@ TuneUs is a private music-sharing platform that enables partners, friends, and f
 ## ✨ Features
 
 - **🔄 Synced Real-Time Playback:** Seamlessly synchronized listening sessions powered by the YouTube IFrame Player API. When one user plays, pauses, or seeks, the room state updates instantly for everyone.
-- **📝 Collaborative Queue:** Search YouTube directly in-app, add tracks to the queue, and vote (upvote/downvote) to build the perfect vibe together.
-- **💬 Real-Time Chat & Interactions:** Active chat panel with reply support, emoji reaction highlights, typing indicators, and active participant presence bubbles (🟢 listening, 🟡 away, ✍️ typing, ⚫ offline).
-- **💜 Music Memories:** Save playing songs to a shared vertical memories timeline. Write custom notes for each saved track to lock in digital music memories.
-- **🔒 Private & Secure Spaces:** Rooms are private and secure, protected by custom PostgreSQL Row Level Security (RLS) policies.
+- **🎨 Premium Overhauled UI:** Overhauled page design with a custom left sidebar (navigation, user rooms lists, and live waveform badges), visual playing deck card, CSS-grid queue manager, and Discord-style chat bubble channels.
+- **📝 Collaborative Queue & Play Next:** Search YouTube directly or paste direct links. Choose to play tracks next (shifting queue items dynamically) or queue normally. Supports interactive click-to-play control triggers.
+- **🪄 Autoplay & Endless Recommendations:** Autoplay select related tracks when the queue finishes. Custom recommendation deck automatically updates suggestions from a local pool, keeping exactly 5 suggestions filled at all times.
+- **✍️ Tune Notes (Timestamp Pinned):** Post short note alerts attached to specific timestamps of the active song. Clicking a note seeks the media player to that exact moment in sync for all listeners in the room.
+- **💬 Real-Time Chat & Presence:** Discord/Slack-style messaging with inline replies, custom hover emoji reactions, typing indicators, and equalized active member waveforms.
+- **💜 Music Memories:** Save playing songs to a shared vertical memories timeline, storing favorite timestamps automatically.
+- **🛡️ API Fallbacks & Hydration Fixes:** Gracefully handles YouTube 429 quota limits by enabling direct URL pastes and falling back to a static backup playlist. Built timezone-safe client-side rendering hooks to avoid hydration mismatches.
+
 
 ---
 

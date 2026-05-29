@@ -11,6 +11,8 @@ export default function AppNav({ profile }: { profile: Profile | null }) {
   const router = useRouter();
   const supabase = createClient();
 
+  if (pathname?.startsWith("/room/")) return null;
+
   async function signOut() {
     await supabase.auth.signOut();
     router.push("/");
