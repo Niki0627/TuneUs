@@ -154,7 +154,12 @@ export default function ChatPanel({
             .select("*")
             .eq("id", payload.new.user_id)
             .single();
-          setMessages((prev) => [...prev, { ...payload.new, profile } as any]);
+          
+          setMessages((prev) => {
+            // Guard against duplicate message keys in state
+            if (prev.some((m) => m.id === payload.new.id)) return prev;
+            return [...prev, { ...payload.new, profile } as any];
+          });
         }
       )
       .subscribe();

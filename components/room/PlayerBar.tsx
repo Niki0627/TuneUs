@@ -23,6 +23,16 @@ function formatMs(ms: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
+function parseDate(dateStr: any): Date {
+  if (!dateStr) return new Date();
+  if (typeof dateStr === "string") {
+    // Replace space with T to be compliant with all standard browser date parsers
+    const formatted = dateStr.replace(" ", "T");
+    return new Date(formatted);
+  }
+  return new Date(dateStr);
+}
+
 export default function PlayerBar({ room, currentUser }: { room: Room; currentUser: Profile }) {
   const supabase = createClient();
   const { roomState, setRoomState, localPosition, setLocalPosition, playerReady, setPlayerReady, queue, setQueue } = usePlayerStore();
@@ -39,15 +49,42 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
 
   // Load YouTube IFrame API
   useEffect(() => {
-    if (window.YT) { initPlayer(); return; }
-    const tag = document.createElement("script");
-    tag.src = "https://www.youtube.com/iframe_api";
-    document.head.appendChild(tag);
-    window.onYouTubeIframeAPIReady = initPlayer;
+    const checkAndInit = () => {
+      if (window.YT && window.YT.Player) {
+        initPlayer();
+        return true;
+      }
+      return false;
+    };
+
+    if (checkAndInit()) return;
+
+    // Check if script is already added, if not, add it
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+
+    // Set callback
+    const prevCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (prevCallback) prevCallback();
+      initPlayer();
+    };
+
+    // Polling fallback for fast/cached loads
+    const interval = setInterval(() => {
+      if (checkAndInit()) {
+        clearInterval(interval);
+      }
+    }, 100);
+
+    return () => clearInterval(interval);
   }, []);
 
   function initPlayer() {
-    if (!iframeRef.current) return;
+    if (!iframeRef.current || playerRef.current) return;
     playerRef.current = new window.YT.Player(iframeRef.current, {
       height: "0",
       width: "0",
@@ -77,7 +114,13 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
     }
 
     const currentVideoId = player.getVideoData?.()?.video_id;
-    const targetPositionSec = (roomState.position_ms + (Date.now() - new Date(roomState.updated_at).getTime())) / 1000;
+    
+    // Only calculate elapsed duration since last update if the song is currently playing
+    let elapsed = roomState.is_playing ? (Date.now() - parseDate(roomState.updated_at).getTime()) : 0;
+    if (isNaN(elapsed) || elapsed < 0) {
+      elapsed = 0;
+    }
+    const targetPositionSec = Math.max(0, (roomState.position_ms + elapsed) / 1000);
 
     if (currentVideoId !== song.id) {
       // Load new video
@@ -87,8 +130,12 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
         player.cueVideoById({ videoId: song.id, startSeconds: targetPositionSec });
       }
     } else {
-      // Same video — just seek + play/pause
-      player.seekTo(targetPositionSec, true);
+      // Same video — only seek if desync is significant (> 2s) to prevent audio stutter
+      const currentLocalTimeSec = player.getCurrentTime?.() ?? 0;
+      if (Math.abs(currentLocalTimeSec - targetPositionSec) > 2) {
+        player.seekTo(targetPositionSec, true);
+      }
+      
       if (roomState.is_playing) {
         player.playVideo();
       } else {
@@ -119,7 +166,10 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   // Sync localPosition from roomState
   useEffect(() => {
     if (!roomState) return;
-    const elapsed = isPlaying ? Date.now() - new Date(roomState.updated_at).getTime() : 0;
+    let elapsed = isPlaying ? (Date.now() - parseDate(roomState.updated_at).getTime()) : 0;
+    if (isNaN(elapsed) || elapsed < 0) {
+      elapsed = 0;
+    }
     setLocalPosition(roomState.position_ms + elapsed);
   }, [roomState]);
 
@@ -164,6 +214,13 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   }
 
   async function handleSongEnded() {
+    // Only the lexicographically first active member in presence elects to skip.
+    // This prevents duplicate skips when multiple clients reach the end of the video at once.
+    const presenceList = usePlayerStore.getState().presence;
+    const sortedMembers = [...presenceList].sort((a, b) => a.user_id.localeCompare(b.user_id));
+    const isHost = sortedMembers[0]?.user_id === currentUser.id;
+    if (!isHost) return;
+
     await skip();
   }
 

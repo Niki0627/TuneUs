@@ -47,7 +47,19 @@ export default function RoomClient({
     presenceChannel
       .on("presence", { event: "sync" }, () => {
         const state = presenceChannel.presenceState();
-        const presenceList = Object.values(state).flat().map((p: any) => ({
+        const presenceListRaw = Object.values(state).flat() as any[];
+
+        // Deduplicate presence entries by user_id, keeping the most recent one
+        const uniqueMap = new Map<string, any>();
+        presenceListRaw.forEach((p) => {
+          if (!p.user_id) return;
+          const existing = uniqueMap.get(p.user_id);
+          if (!existing || new Date(p.online_at) > new Date(existing.online_at)) {
+            uniqueMap.set(p.user_id, p);
+          }
+        });
+
+        const presenceList = Array.from(uniqueMap.values()).map((p: any) => ({
           user_id: p.user_id,
           username: p.username,
           avatar_url: p.avatar_url,
