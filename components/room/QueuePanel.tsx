@@ -122,6 +122,45 @@ function SearchModal({
               {loading ? <Loader2 size={16} style={{ animation: "spin-slow 1s linear infinite" }} /> : <Search size={16} />}
             </button>
           </form>
+
+          {/* Quick recommendations */}
+          <div style={{ marginTop: 12, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: "0.72rem", color: "var(--color-text-muted)", fontWeight: 500 }}>Suggestions:</span>
+            {["Lofi", "Lover", "Perfect", "Blinding Lights"].map((term) => (
+              <button
+                key={term}
+                type="button"
+                className="badge badge-violet"
+                style={{
+                  cursor: "pointer",
+                  border: "1px solid var(--color-border)",
+                  textTransform: "none",
+                  fontSize: "0.7rem",
+                  padding: "3px 8px",
+                  fontWeight: 500,
+                  transition: "all 0.2s ease",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = "var(--color-violet-400)";
+                  e.currentTarget.style.background = "rgba(139,92,246,0.25)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = "rgba(139, 92, 246, 0.3)";
+                  e.currentTarget.style.background = "rgba(139,92,246,0.15)";
+                }}
+                onClick={() => {
+                  setQuery(term);
+                  // Trigger search submission immediately
+                  setTimeout(() => {
+                    const btn = document.getElementById("song-search-btn");
+                    btn?.click();
+                  }, 50);
+                }}
+              >
+                {term}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div style={{ overflowY: "auto", flex: 1 }}>

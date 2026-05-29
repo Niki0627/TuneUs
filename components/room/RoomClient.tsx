@@ -9,6 +9,7 @@ import QueuePanel from "./QueuePanel";
 import ChatPanel from "./ChatPanel";
 import MemberList from "./MemberList";
 import RoomHeader from "./RoomHeader";
+import LyricsPanel from "./LyricsPanel";
 
 interface Props {
   room: Room;
@@ -149,7 +150,11 @@ export default function RoomClient({
           }}
         >
           <PlayerBar room={room} currentUser={currentUser} />
-          <QueuePanel room={room} currentUser={currentUser} />
+          <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+            <QueuePanel room={room} currentUser={currentUser} />
+            <div style={{ width: 1, background: "var(--color-border)", flexShrink: 0 }} />
+            <LyricsPanel />
+          </div>
         </div>
 
         {/* Right: Chat + Members */}
