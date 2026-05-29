@@ -1,17 +1,14 @@
 -- ============================================================
--- TuneUs Database Schema
+-- TuneUs Database Schema (Idempotent / Multi-run safe)
 -- Run this in your Supabase SQL Editor (Dashboard → SQL Editor)
--- ============================================================
--- IMPORTANT: All tables are created first, then the helper
--- function, then RLS policies — this avoids forward-reference errors.
 -- ============================================================
 
 -- ============================================================
--- STEP 1: CREATE ALL TABLES
+-- STEP 1: CREATE ALL TABLES (IF NOT EXISTS)
 -- ============================================================
 
 -- 1. Profiles (extends auth.users)
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
   username text unique not null,
   avatar_url text,
@@ -20,7 +17,7 @@ create table public.profiles (
 );
 
 -- 2. Rooms
-create table public.rooms (
+create table if not exists public.rooms (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   code text unique not null,
@@ -29,7 +26,7 @@ create table public.rooms (
 );
 
 -- 3. Room Members
-create table public.room_members (
+create table if not exists public.room_members (
   id uuid primary key default gen_random_uuid(),
   room_id uuid references public.rooms(id) on delete cascade,
   user_id uuid references public.profiles(id) on delete cascade,
@@ -39,7 +36,7 @@ create table public.room_members (
 );
 
 -- 4. Room State (single row per room)
-create table public.room_state (
+create table if not exists public.room_state (
   room_id uuid references public.rooms(id) on delete cascade primary key,
   current_song jsonb,
   position_ms bigint default 0,
@@ -49,7 +46,7 @@ create table public.room_state (
 );
 
 -- 5. Queue Tracks
-create table public.queue_tracks (
+create table if not exists public.queue_tracks (
   id uuid primary key default gen_random_uuid(),
   room_id uuid references public.rooms(id) on delete cascade,
   song jsonb not null,
@@ -60,7 +57,7 @@ create table public.queue_tracks (
 );
 
 -- 6. Messages
-create table public.messages (
+create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   room_id uuid references public.rooms(id) on delete cascade,
   user_id uuid references public.profiles(id),
@@ -70,7 +67,7 @@ create table public.messages (
 );
 
 -- 7. Memories
-create table public.memories (
+create table if not exists public.memories (
   id uuid primary key default gen_random_uuid(),
   room_id uuid references public.rooms(id) on delete cascade,
   song jsonb not null,
@@ -80,7 +77,7 @@ create table public.memories (
 );
 
 -- ============================================================
--- STEP 2: ENABLE ROW LEVEL SECURITY ON ALL TABLES
+-- STEP 2: ENABLE ROW LEVEL SECURITY
 -- ============================================================
 
 alter table public.profiles enable row level security;
@@ -92,7 +89,39 @@ alter table public.messages enable row level security;
 alter table public.memories enable row level security;
 
 -- ============================================================
--- STEP 3: RLS POLICIES
+-- STEP 3: CLEAN UP EXISTING POLICIES (TO PREVENT ALREADY EXISTS ERRORS)
+-- ============================================================
+
+drop policy if exists "profiles_public_read" on public.profiles;
+drop policy if exists "profiles_self_write" on public.profiles;
+drop policy if exists "profiles_self_update" on public.profiles;
+
+drop policy if exists "rooms_member_read" on public.rooms;
+drop policy if exists "rooms_owner_insert" on public.rooms;
+drop policy if exists "rooms_owner_delete" on public.rooms;
+drop policy if exists "rooms_owner_update" on public.rooms;
+
+drop policy if exists "room_members_read" on public.room_members;
+drop policy if exists "room_members_insert" on public.room_members;
+drop policy if exists "room_members_delete_self" on public.room_members;
+
+drop policy if exists "room_state_read" on public.room_state;
+drop policy if exists "room_state_upsert" on public.room_state;
+drop policy if exists "room_state_update" on public.room_state;
+
+drop policy if exists "queue_member_read" on public.queue_tracks;
+drop policy if exists "queue_member_insert" on public.queue_tracks;
+drop policy if exists "queue_member_update" on public.queue_tracks;
+drop policy if exists "queue_member_delete" on public.queue_tracks;
+
+drop policy if exists "messages_member_read" on public.messages;
+drop policy if exists "messages_member_insert" on public.messages;
+
+drop policy if exists "memories_member_read" on public.memories;
+drop policy if exists "memories_member_insert" on public.memories;
+
+-- ============================================================
+-- STEP 4: CREATE POLICIES (WITH DIRECT SUBQUERIES)
 -- ============================================================
 
 -- profiles
@@ -277,13 +306,21 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- Drop trigger if already exists before creating
+drop trigger if exists on_auth_user_created on auth.users;
+
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
 -- ============================================================
--- STEP 6: ENABLE REALTIME
+-- STEP 6: ENABLE REALTIME (REPLICATE SAFE)
 -- ============================================================
+
+-- Safely drop before adding to prevent "already exists" errors
+alter publication supabase_realtime drop table if exists public.room_state;
+alter publication supabase_realtime drop table if exists public.queue_tracks;
+alter publication supabase_realtime drop table if exists public.messages;
 
 alter publication supabase_realtime add table public.room_state;
 alter publication supabase_realtime add table public.queue_tracks;
