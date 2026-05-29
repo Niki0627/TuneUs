@@ -147,17 +147,18 @@ export default function ChatPanel({
       .channel(`room:${room.id}:chat`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `room_id=eq.${room.id}` },
+        { event: "INSERT", schema: "public", table: "messages" },
         async (payload) => {
+          if ((payload.new as any).room_id !== room.id) return;
           const { data: profile } = await supabase
             .from("profiles")
             .select("*")
-            .eq("id", payload.new.user_id)
+            .eq("id", (payload.new as any).user_id)
             .single();
           
           setMessages((prev) => {
             // Guard against duplicate message keys in state
-            if (prev.some((m) => m.id === payload.new.id)) return prev;
+            if (prev.some((m) => m.id === (payload.new as any).id)) return prev;
             return [...prev, { ...payload.new, profile } as any];
           });
         }

@@ -92,20 +92,7 @@ alter table public.messages enable row level security;
 alter table public.memories enable row level security;
 
 -- ============================================================
--- STEP 3: HELPER FUNCTION
--- (room_members table now exists, so this is safe)
--- ============================================================
-
-create or replace function public.is_room_member(p_room_id uuid)
-returns boolean as $$
-  select exists (
-    select 1 from public.room_members
-    where room_id = p_room_id and user_id = auth.uid()
-  );
-$$ language sql security definer;
-
--- ============================================================
--- STEP 4: RLS POLICIES
+-- STEP 3: RLS POLICIES
 -- ============================================================
 
 -- profiles
@@ -138,7 +125,7 @@ create policy "rooms_owner_update"
 -- room_members
 create policy "room_members_read"
   on public.room_members for select
-  using (public.is_room_member(room_id));
+  using (auth.uid() is not null);
 
 create policy "room_members_insert"
   on public.room_members for insert
@@ -151,50 +138,107 @@ create policy "room_members_delete_self"
 -- room_state
 create policy "room_state_read"
   on public.room_state for select
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = room_state.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "room_state_upsert"
   on public.room_state for insert
-  with check (public.is_room_member(room_id));
+  with check (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = room_state.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "room_state_update"
   on public.room_state for update
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = room_state.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 -- queue_tracks
 create policy "queue_member_read"
   on public.queue_tracks for select
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = queue_tracks.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "queue_member_insert"
   on public.queue_tracks for insert
-  with check (public.is_room_member(room_id));
+  with check (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = queue_tracks.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "queue_member_update"
   on public.queue_tracks for update
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = queue_tracks.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "queue_member_delete"
   on public.queue_tracks for delete
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = queue_tracks.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 -- messages
 create policy "messages_member_read"
   on public.messages for select
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = messages.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "messages_member_insert"
   on public.messages for insert
-  with check (public.is_room_member(room_id) and auth.uid() = user_id);
+  with check (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = messages.room_id and room_members.user_id = auth.uid()
+    )
+    and auth.uid() = user_id
+  );
 
 -- memories
 create policy "memories_member_read"
   on public.memories for select
-  using (public.is_room_member(room_id));
+  using (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = memories.room_id and room_members.user_id = auth.uid()
+    )
+  );
 
 create policy "memories_member_insert"
   on public.memories for insert
-  with check (public.is_room_member(room_id) and auth.uid() = created_by);
+  with check (
+    exists (
+      select 1 from public.room_members
+      where room_members.room_id = memories.room_id and room_members.user_id = auth.uid()
+    )
+    and auth.uid() = created_by
+  );
 
 -- ============================================================
 -- STEP 5: AUTO-CREATE PROFILE ON SIGN-UP (TRIGGER)

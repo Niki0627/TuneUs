@@ -85,9 +85,10 @@ export default function RoomClient({
       .channel(`room:${room.id}:state`)
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "room_state", filter: `room_id=eq.${room.id}` },
+        { event: "UPDATE", schema: "public", table: "room_state" },
         (payload) => {
-          if (payload.new.updated_by !== currentUser.id) {
+          if ((payload.new as any).room_id !== room.id) return;
+          if ((payload.new as any).updated_by !== currentUser.id) {
             setRoomState(payload.new as RoomState);
           }
         }
@@ -99,8 +100,11 @@ export default function RoomClient({
       .channel(`room:${room.id}:queue`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "queue_tracks", filter: `room_id=eq.${room.id}` },
-        async () => {
+        { event: "*", schema: "public", table: "queue_tracks" },
+        async (payload) => {
+          const targetRoomId = (payload.new as any)?.room_id || (payload.old as any)?.room_id;
+          if (targetRoomId !== room.id) return;
+
           // Refetch full queue
           const { data } = await supabase
             .from("queue_tracks")
