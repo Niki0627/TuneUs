@@ -49,6 +49,7 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
 
   // Load YouTube IFrame API
   useEffect(() => {
+    setPlayerReady(false); // Reset playerReady on mount to prevent stale cached states
     const checkAndInit = () => {
       if (window.YT && window.YT.Player) {
         initPlayer();
@@ -102,9 +103,10 @@ export default function PlayerBar({ room, currentUser }: { room: Room; currentUs
   // Sync player when roomState changes
   useEffect(() => {
     if (!playerReady || !playerRef.current || !roomState) return;
+    const player = playerRef.current;
+    if (typeof player.cueVideoById !== "function") return;
     isSyncing.current = true;
 
-    const player = playerRef.current;
     const song = roomState.current_song;
 
     if (!song) {

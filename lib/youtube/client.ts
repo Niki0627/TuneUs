@@ -27,6 +27,7 @@ export async function searchYouTube(
     q: query,
     type: "video",
     videoCategoryId: "10", // Music category
+    videoEmbeddable: "true", // Filter out non-embeddable videos
     maxResults: String(maxResults),
     key: API_KEY,
   });
