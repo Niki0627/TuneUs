@@ -1,5 +1,7 @@
 # TuneUs 🎵 — Listen Together. Stay Together.
 
+Project maintained by Potrinathan and Nikila
+
 TuneUs is a private music-sharing platform that enables partners, friends, and families to experience music together in real time. Unlike traditional utility-focused streaming setups, TuneUs focuses on shared listening spaces, emotional connection, collaborative queue building, real-time interaction, and lasting music memories.
 
 ---
@@ -14,7 +16,6 @@ TuneUs is a private music-sharing platform that enables partners, friends, and f
 - **💬 Real-Time Chat & Presence:** Discord/Slack-style messaging with inline replies, custom hover emoji reactions, typing indicators, and equalized active member waveforms.
 - **💜 Music Memories:** Save playing songs to a shared vertical memories timeline, storing favorite timestamps automatically.
 - **🛡️ API Fallbacks & Hydration Fixes:** Gracefully handles YouTube 429 quota limits by enabling direct URL pastes and falling back to a static backup playlist. Built timezone-safe client-side rendering hooks to avoid hydration mismatches.
-
 
 ---
 
@@ -36,18 +37,22 @@ TuneUs is a private music-sharing platform that enables partners, friends, and f
 ## 🚀 Setup & Installation
 
 ### 1. Clone the Repository
+
 ```bash
 git clone https://github.com/Potri2357/TuneUs.git
 cd TuneUs
 ```
 
 ### 2. Install Dependencies
+
 ```bash
 npm install
 ```
 
 ### 3. Configure Environment Variables
+
 Create a `.env.local` file in the root directory:
+
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
@@ -57,6 +62,7 @@ NEXT_PUBLIC_YOUTUBE_API_KEY=your-youtube-data-api-v3-key
 > **Note:** The YouTube Data API v3 key is used for client-side search requests. We recommend restricting the API key to your specific domain (including `localhost:3000/*`) inside the Google Cloud Console.
 
 ### 4. Apply the Database Schema
+
 1. Go to your [Supabase Dashboard](https://supabase.com).
 2. Open the **SQL Editor** for your project.
 3. Copy the contents of [`supabase/schema.sql`](file:///Users/potrinathanpm/Projects/TuneUs/supabase/schema.sql) and run it. This creates:
@@ -66,9 +72,11 @@ NEXT_PUBLIC_YOUTUBE_API_KEY=your-youtube-data-api-v3-key
    - Realtime replication settings for room state, chat, and queue updates.
 
 ### 5. Run the Development Server
+
 ```bash
 npm run dev
 ```
+
 Open [http://localhost:3000](http://localhost:3000) to view the application.
 
 ---
@@ -102,6 +110,7 @@ erDiagram
 ## 🔒 Row-Level Security (RLS) Highlights
 
 To ensure strict privacy:
+
 - **Profiles:** Anyone can read public profiles; users can only update their own profile.
 - **Rooms:** Public rooms can be selected by any authenticated user by code (allowing links/code joining), but detailed actions inside require membership.
 - **Room State & Queue:** Only active room members can query, insert, or update playback status.
